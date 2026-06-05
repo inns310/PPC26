@@ -1,0 +1,559 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>PPC26 · Meet in the Middle — Flow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Baloo+2:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&family=Nunito:wght@600;700&family=Roboto:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --orange1:#ff6b1a; --orange2:#ff9a3c;
+    --green1:#40b410; --green2:#89f625;
+    --blue-tile:#74c9fa; --pink-tile:#f486e3;
+    --panel-border:#895ae5;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:#0a0820;overflow:hidden;
+    font-family:'Be Vietnam Pro',system-ui,sans-serif}
+  /* viewport wrapper that scales the 1194x728 stage to fit */
+  #viewport{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+  #stage{position:relative;width:1194px;height:728px;transform-origin:center center;
+    border-radius:18px;overflow:hidden;box-shadow:0 30px 90px rgba(0,0,0,.55)}
+  .screen{position:absolute;inset:0;opacity:0;visibility:hidden;
+    transform:scale(1.04);transition:opacity .5s ease,transform .5s ease;
+    background:linear-gradient(100deg,#3f1c78 0%,#4bb0f4 100%)}
+  .screen.active{opacity:1;visibility:visible;transform:scale(1);z-index:2}
+  .abs{position:absolute}
+  img{display:block;max-width:none;pointer-events:none;user-select:none}
+
+  /* ===== shared bridge background pieces ===== */
+  .stars{position:absolute;inset:0;background-size:cover;opacity:.16;mix-blend-mode:luminosity;
+    animation:twinkle 6s ease-in-out infinite}
+  @keyframes twinkle{0%,100%{opacity:.10}50%{opacity:.22}}
+  .glowL{position:absolute;left:-58px;bottom:-58px;width:270px;height:625px;border-radius:9999px;
+    background:rgba(255,67,241,.20);filter:blur(60px)}
+  .glowR{position:absolute;right:-74px;top:-36px;width:338px;height:786px;border-radius:9999px;
+    background:rgba(34,18,93,.30);filter:blur(60px)}
+  .rockBigL{position:absolute;left:-102px;top:-89px;width:412px;height:564px;
+    transform:rotate(-22.48deg) skewX(-3.84deg);opacity:.96}
+  .rockBigR{position:absolute;left:875px;top:-93px;width:429px;height:571px;
+    transform:scaleY(-1) rotate(-157.52deg) skewX(3.84deg);opacity:.96}
+  .rockBotL{position:absolute;left:-54px;top:293px;width:303px;height:222px}
+  .rockBotR{position:absolute;left:954px;top:296px;width:294px;height:215px;transform:scaleX(-1)}
+  .ufo{position:absolute;left:498px;top:60px;width:185px;height:185px;
+    animation:float 4.5s ease-in-out infinite}
+  @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
+  .ufoBig{top:18px;width:300px;height:300px;left:447px}
+  .bridge{position:absolute;left:50%;transform:translateX(-50%);top:189px;width:821px;height:162px}
+  .astroL{position:absolute;left:13px;top:156px;width:181px;height:203px}
+  .astroR{position:absolute;left:1005px;top:152px;width:166px;height:201px;transform:scaleX(-1)}
+  .videoThumb{position:absolute;left:468px;top:37px;width:202px;height:134px;transform:rotate(11deg);
+    border-radius:8px;overflow:hidden;opacity:.9}
+
+  /* energy / name */
+  .player{position:absolute;top:42px;display:flex;flex-direction:column;gap:6px;width:150px}
+  .player.left{left:30px;align-items:flex-start}
+  .player.right{right:30px;align-items:flex-end}
+  .player .pname{color:#fff;font-weight:600;font-size:20px;
+    text-shadow:0 0 16px #0af,0 0 16px #0af}
+  .battery{display:flex;align-items:center;gap:5px;background:#101a3a;border:2px solid #2a3870;
+    border-radius:7px;padding:3px 5px}
+  .player.right .battery{flex-direction:row-reverse}
+  .battery .bolt{color:#ffd400;font-size:13px;line-height:1}
+  .battery .segs{display:flex;gap:2px}
+  .battery .segs i{width:9px;height:13px;border-radius:2px;background:#2e8b2e;display:block}
+  .battery.half .segs i:nth-child(n+6){background:#3a3f55}
+
+  /* tiles */
+  .tile{position:absolute;width:42px;height:35px;border-radius:9px;border:1px solid #fff;
+    display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;
+    font-family:'Plus Jakarta Sans',sans-serif;font-size:15px}
+  .tile.blue{background:var(--blue-tile);box-shadow:0 0 6px #2455d0,0 0 6px #365dc2;
+    animation:tileGlowB 3s ease-in-out infinite}
+  .tile.pink{background:var(--pink-tile);box-shadow:0 0 6px #c1539c,0 0 6px #ff984a;
+    animation:tileGlowP 3s ease-in-out infinite}
+  .tile.done{background:#eca522}
+  @keyframes tileGlowB{0%,100%{box-shadow:0 0 6px #2455d0}50%{box-shadow:0 0 14px #54a8ff}}
+  @keyframes tileGlowP{0%,100%{box-shadow:0 0 6px #c1539c}50%{box-shadow:0 0 14px #ff9ae8}}
+  .tile .ok{color:#37d65a;font-size:20px;filter:drop-shadow(0 0 4px #1c8a36)}
+
+  /* Bitu dialog */
+  .bitu{position:absolute;left:116px;top:523px;display:flex;align-items:flex-end;gap:10px}
+  .bitu .cat{width:104px;height:104px;border-radius:50%;object-fit:cover;
+    box-shadow:0 4px 8px rgba(111,60,121,.5)}
+  .bitu .bubbleWrap{display:flex;flex-direction:column;gap:4px}
+  .bitu .who{color:#ff984a;font-weight:600;font-size:18px;
+    text-shadow:0 0 10px #0af,0 0 10px #ff610c}
+  .bitu .bubble{background:#01071d;border-radius:16px;padding:12px 30px;color:#fff;font-size:14px;
+    line-height:20px;box-shadow:0 4px 5px rgba(111,60,121,.5),inset 0 0 8px rgba(255,255,255,.6);
+    text-shadow:0 0 10px #0af;max-width:620px}
+  .spinner{width:34px;height:34px;border-radius:50%;
+    background:conic-gradient(#fff 0 75%,transparent 0);-webkit-mask:radial-gradient(circle 6px,transparent 98%,#000);
+    mask:radial-gradient(circle 11px,transparent 98%,#000);animation:spin 1s linear infinite;flex:0 0 auto}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .bitu .bubble.row{display:flex;align-items:center;gap:14px}
+
+  /* mystery silhouette */
+  .mystery{position:absolute;left:1020px;top:165px;width:120px;height:180px;
+    background:rgba(0,0,0,.45);border-radius:40% 40% 30% 30%/55% 55% 45% 45%;
+    display:flex;align-items:center;justify-content:center}
+  .mystery span{color:#ff5b5b;font-size:46px;font-weight:800}
+
+  /* CTA buttons */
+  .cta{position:absolute;left:50%;top:404px;transform:translateX(-50%);
+    width:329px;height:82px;border:0;cursor:pointer;border-radius:40px;color:#fff;
+    display:flex;align-items:center;justify-content:center;gap:8px;
+    font-family:'Baloo 2',sans-serif;font-weight:600;font-size:30px;overflow:hidden;
+    transition:transform .15s ease}
+  .cta:hover{transform:translateX(-50%) scale(1.04)}
+  .cta:active{transform:translateX(-50%) scale(.97)}
+  .cta::after{content:"";position:absolute;inset:0;
+    background:linear-gradient(129deg,transparent 30%,rgba(255,255,255,.20) 50%,transparent 70%)}
+  .cta.orange{background:linear-gradient(129deg,var(--orange1),var(--orange2));
+    box-shadow:0 6px 28px rgba(255,107,26,.55)}
+  .cta.green{background:linear-gradient(129deg,var(--green1),var(--green2));
+    box-shadow:0 6px 28px rgba(64,180,16,.55)}
+  .hand{position:absolute;left:690px;top:440px;width:64px;height:64px;font-size:40px;
+    animation:tap 1.3s ease-in-out infinite;pointer-events:none}
+  @keyframes tap{0%,100%{transform:translate(0,0)}50%{transform:translate(-6px,-6px)}}
+
+  /* tap-to-continue hint */
+  .taphint{position:absolute;right:24px;bottom:18px;color:rgba(255,255,255,.8);font-size:13px;
+    background:rgba(0,0,0,.35);padding:6px 12px;border-radius:20px;animation:pulse 2s ease infinite}
+  @keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
+  .clickable{cursor:pointer}
+
+  /* ===== Q&A panel ===== */
+  .qpanel{position:absolute;left:212px;top:344px;width:795px;height:336px;border-radius:40px;
+    background:rgba(207,214,222,.92);border:15px solid var(--panel-border);
+    box-shadow:0 0 4px 5px rgba(0,0,0,.25)}
+  .qpanel .qno{position:absolute;left:42px;top:34px;color:#2e3753;font-weight:600;font-size:18px}
+  .qpanel .qeq{position:absolute;left:50%;top:18px;transform:translateX(-50%);display:flex;
+    align-items:center;gap:13px;color:#0a1947;font-weight:600;font-size:20px;white-space:nowrap}
+  .frac{display:inline-flex;flex-direction:column;align-items:center;line-height:1.15}
+  .frac .bar{height:2px;background:#0a1947;width:100%;margin:1px 0}
+  .qpanel .speaker{position:absolute;right:36px;top:24px;width:48px;height:48px;border-radius:50%;
+    background:#3b82f6;border:3px solid #fff;display:flex;align-items:center;justify-content:center;
+    color:#fff;font-size:22px;cursor:pointer;box-shadow:0 0 10px rgba(0,0,0,.25)}
+  .qpanel .drop{position:absolute;left:50%;top:92px;transform:translateX(-50%);display:flex;
+    align-items:center;gap:18px}
+  .qpanel .drop .xeq{color:#0a1947;font-weight:600;font-size:26px}
+  .qpanel .drop .box{width:209px;height:47px;border-radius:12px;border:1px dashed rgba(139,139,139,.9);
+    background:rgba(255,255,255,.5);display:flex;align-items:center;justify-content:center;
+    color:rgba(108,108,108,.8);font-family:'Nunito',sans-serif;font-weight:600;font-size:15px}
+  .qpanel .drop .box.filled{color:#0a1947;font-family:'Be Vietnam Pro';font-weight:700;font-size:22px;
+    border-style:solid;border-color:#37d65a;background:rgba(55,214,90,.12)}
+  .cards{position:absolute;left:50%;top:200px;transform:translateX(-50%);display:flex;gap:43px}
+  .acard{width:69px;height:69px;border-radius:14px;background:rgba(255,255,255,.12);
+    backdrop-filter:blur(7px);border:1px solid #9bb;display:flex;align-items:center;justify-content:center;
+    cursor:pointer;transition:transform .15s ease;padding:4px}
+  .acard:hover{transform:translateY(-4px) scale(1.05)}
+  .acard .num{width:60px;height:60px;border-radius:8px;background:#322579;color:#fff;
+    display:flex;align-items:center;justify-content:center;font-family:'Plus Jakarta Sans';font-weight:700;
+    font-size:30px;text-shadow:0 0 16px #0af}
+  .acard.c1{border-color:#ff93d8;box-shadow:0 0 5px #e961ba}
+  .acard.c2{border-color:#9bde97;box-shadow:0 0 5px #36ad56}
+  .acard.c3{border-color:#9399ff;box-shadow:0 0 5px #5376ff}
+  .acard.c4{border-color:#ff93d8;box-shadow:0 0 5px #e961ba}
+
+  /* center diamond (meet) */
+  .diamond{position:absolute;left:50%;top:230px;transform:translateX(-50%);font-size:70px;
+    filter:drop-shadow(0 0 18px #4fd5ff);animation:dpulse 1.6s ease-in-out infinite}
+  @keyframes dpulse{0%,100%{transform:translateX(-50%) scale(1)}50%{transform:translateX(-50%) scale(1.12)}}
+  .astroLmeet{left:300px;top:140px}
+  .astroRmeet{left:720px;top:138px}
+
+  /* ===== congrats dialog ===== */
+  .dimbg{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 30%,#3a2b6e,#150f30 80%)}
+  .stat-top{position:absolute;right:28px;top:24px;background:#1a1340;border:1px solid #3a2f70;
+    border-radius:22px;padding:6px 16px 6px 8px;display:flex;align-items:center;gap:8px;color:#fff;
+    font-weight:700;font-size:20px}
+  .stat-top .star{color:#ffcc33;font-size:20px}
+  .congrats{position:absolute;left:50%;top:120px;transform:translateX(-50%);width:560px;
+    background:rgba(190,180,235,.5);border:4px solid var(--panel-border);border-radius:26px;
+    padding:60px 44px 36px;color:#23184d;text-align:center}
+  .ribbon{position:absolute;left:50%;top:-30px;transform:translateX(-50%);background:var(--panel-border);
+    color:#fff;font-weight:700;font-size:26px;padding:14px 54px;border-radius:8px;white-space:nowrap;
+    box-shadow:0 6px 16px rgba(0,0,0,.3)}
+  .ribbon::before,.ribbon::after{content:"";position:absolute;top:0;width:0;height:0;
+    border:18px solid var(--panel-border)}
+  .ribbon::before{left:-26px;border-right-width:14px;border-left-color:transparent}
+  .ribbon::after{right:-26px;border-left-width:14px;border-right-color:transparent}
+  .ribbon .stars{position:absolute;inset:auto;top:-26px;left:50%;transform:translateX(-50%);
+    font-size:26px;color:#ffcc33;letter-spacing:2px;background:none;mix-blend-mode:normal;opacity:1;animation:none}
+  .congrats p{margin:6px 0;font-size:15px;font-weight:600;line-height:1.5;color:#0a1947;text-align:left}
+  .survey{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0 22px}
+  .survey label{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.55);
+    border:1px solid #b9b6d6;border-radius:10px;padding:8px 12px;font-size:14px;color:#0a1947;cursor:pointer}
+  .survey input{width:16px;height:16px;accent-color:var(--panel-border)}
+  .btn-pill{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;cursor:pointer;
+    color:#fff;font-family:'Baloo 2';font-weight:600;font-size:20px;padding:12px 30px;border-radius:30px;
+    transition:transform .15s}
+  .btn-pill:hover{transform:scale(1.05)}
+  .btn-pill.orange{background:linear-gradient(129deg,var(--orange1),var(--orange2));box-shadow:0 6px 18px rgba(255,107,26,.5)}
+  .btn-pill.green{background:linear-gradient(129deg,var(--green1),var(--green2));box-shadow:0 6px 18px rgba(64,180,16,.5)}
+
+  /* ===== letter ===== */
+  .letterbg{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 40%,#2a2350,#0e0a28 85%)}
+  .letter{position:absolute;left:50%;top:46px;transform:translateX(-50%);width:560px;height:600px;
+    background:#eaf2ff;border-radius:6px;padding:28px 40px;color:#0a1947;
+    border:14px solid transparent;
+    background-image:linear-gradient(#eaf2ff,#eaf2ff),
+      repeating-linear-gradient(45deg,#e23b3b 0 14px,#fff 14px 28px,#2455d0 28px 42px,#fff 42px 56px);
+    background-origin:border-box;background-clip:padding-box,border-box;
+    box-shadow:0 20px 60px rgba(0,0,0,.5)}
+  .letter .close{position:absolute;right:-14px;top:-14px;width:34px;height:34px;border-radius:50%;
+    background:#3fb950;color:#fff;border:0;font-size:18px;cursor:pointer;box-shadow:0 3px 8px rgba(0,0,0,.3)}
+  .letter h2{margin:0;color:#ff7a1a;font-family:'Baloo 2';font-size:30px;display:flex;align-items:center;gap:14px}
+  .stamp{width:54px;height:54px;border-radius:8px;background:#e23b3b;display:flex;align-items:center;
+    justify-content:center;font-size:26px;border:3px dashed #fff5}
+  .letter .row1{display:flex;align-items:center;gap:14px;margin:16px 0 6px;font-weight:600;font-size:15px}
+  .pill245{background:#fff;border:1px solid #ffd27a;border-radius:20px;padding:4px 12px;font-weight:700;color:#e08400}
+  .link{color:#2455d0;font-weight:600;text-decoration:underline;cursor:pointer;font-size:14px}
+  .letter .lbl{font-weight:700;font-size:14px;margin:14px 0 8px}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:6px 30px}
+  .stat .t{display:flex;justify-content:space-between;font-size:13px;font-weight:600;margin-bottom:3px}
+  .bar{height:8px;border-radius:5px;background:#d4dbe6;overflow:hidden}
+  .bar i{display:block;height:100%;border-radius:5px}
+  .note{margin-top:16px;border:1px solid #c3ccdb;border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.5}
+  .note b{display:block;margin-bottom:4px}
+  .letter .sub{font-style:italic;font-size:13px;margin-top:14px;text-align:center;color:#41496b}
+  .letter .center{text-align:center;margin-top:14px}
+
+  /* ===== planet map ===== */
+  .maphdr{position:absolute;left:24px;top:22px;color:#fff;font-family:'Baloo 2';font-weight:700;font-size:24px}
+  .maphdr small{font-weight:600;font-size:18px;opacity:.85;font-family:'Be Vietnam Pro'}
+  .planet{position:absolute;width:96px;height:96px;border-radius:50%;
+    box-shadow:0 0 24px rgba(0,0,0,.4),inset -10px -12px 24px rgba(0,0,0,.45),inset 8px 8px 18px rgba(255,255,255,.25)}
+  .planet .plabel{position:absolute;left:50%;top:-24px;transform:translateX(-50%);white-space:nowrap;
+    color:#cfe3ff;font-size:13px;font-weight:600;text-shadow:0 1px 4px #000}
+  .planet .pstars{position:absolute;left:50%;bottom:-22px;transform:translateX(-50%);color:#ffcc33;
+    font-size:14px;letter-spacing:1px}
+  .orbit{position:absolute;border:2px dashed rgba(255,255,255,.18);border-radius:50%}
+  .map .ufoSmall{position:absolute;left:60px;top:185px;width:80px;height:55px;transform:rotate(-8deg)}
+  .mapcta{position:absolute;right:30px;bottom:28px;display:flex;gap:16px}
+
+  /* progress / restart chrome (outside the design, helper) */
+  #chrome{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:50;display:flex;
+    gap:8px;align-items:center;background:rgba(10,8,30,.7);padding:7px 12px;border-radius:30px;
+    backdrop-filter:blur(8px);font-size:12px;color:#cdd}
+  #chrome button{background:#2a2550;color:#fff;border:0;border-radius:16px;padding:5px 12px;cursor:pointer;font-size:12px}
+  #chrome button:hover{background:#3a3470}
+  .dots{display:flex;gap:5px}
+  .dots i{width:7px;height:7px;border-radius:50%;background:#46406f;display:block;transition:.2s}
+  .dots i.on{background:#ff9a3c;width:18px;border-radius:4px}
+</style>
+</head>
+<body>
+<div id="viewport"><div id="stage"></div></div>
+
+<div id="chrome">
+  <button onclick="prev()">‹ Lùi</button>
+  <span class="dots" id="dots"></span>
+  <button onclick="next()">Tiếp ›</button>
+  <button onclick="goTo(0)">⟳ Đầu</button>
+</div>
+
+<script>
+// figma asset urls (valid ~7 days from generation)
+const AS = {
+  stars:"https://www.figma.com/api/mcp/asset/6543aba6-75ad-4616-8b92-666e44d7ad82",
+  rockBigL:"https://www.figma.com/api/mcp/asset/d13297f0-c665-476c-973f-c0ae9c284fd8",
+  rockBigR:"https://www.figma.com/api/mcp/asset/55c89d82-c92d-4f2d-a909-b6170a78950e",
+  rockBot:"https://www.figma.com/api/mcp/asset/9ded130f-eb1a-4fbe-8ef4-5662f4078257",
+  ufo:"https://www.figma.com/api/mcp/asset/c322d481-941e-4728-b6af-651d89e574ca",
+  bridge:"https://www.figma.com/api/mcp/asset/fb0c546c-c5b0-4044-992e-96ba15ea04b0",
+  astroL:"https://www.figma.com/api/mcp/asset/a56f2264-40b3-4e46-ac99-4ac4803a2baf",
+  astroR:"https://www.figma.com/api/mcp/asset/6214da28-2668-4ab3-9b8b-0c6a384372a0",
+  video:"https://www.figma.com/api/mcp/asset/addae564-fcbd-4840-bd49-09f6a28f8b33",
+  cat:"https://www.figma.com/api/mcp/asset/c958fce5-a9cb-471d-9990-7ec520f21792",
+  crystal:"https://www.figma.com/api/mcp/asset/8fa059f7-6d90-4fbb-afc4-53ee27febd15",
+};
+
+/* ---------- helpers ---------- */
+const TILES_L=[[192,274,-15.48],[250,254,-14.05],[308,239,-11.31],[362,229,-7.76],[416,220,-7.76]];
+const TILES_R=[[947,264,12.21],[884,248,7.82],[823,235,7.82],[763,228,3.07],[701,220,3.07]];
+
+function battery(side,half){
+  let segs=''; for(let i=0;i<10;i++) segs+='<i></i>';
+  return `<div class="player ${side}">
+    <div class="pname">${side==='left'?'Đình Minh':'Bảo châu'}</div>
+    <div class="battery ${half?'half':''}"><span class="bolt">⚡</span><span class="segs">${segs}</span></div>
+  </div>`;
+}
+function tiles(opts={}){
+  const done = opts.doneFirst||0;       // # of left tiles turned orange
+  const allCheck = opts.allCheck;       // show green checks on all
+  let h='';
+  TILES_L.forEach((t,i)=>{
+    const cls = allCheck?'blue':(i<done?'done':'blue');
+    const inner = allCheck?'<span class="ok">✓</span>':(i+1);
+    h+=`<div class="tile ${cls}" style="left:${t[0]}px;top:${t[1]}px;transform:rotate(${t[2]}deg)">${inner}</div>`;
+  });
+  TILES_R.forEach((t,i)=>{
+    const inner = allCheck?'<span class="ok">✓</span>':(5-i);
+    h+=`<div class="tile pink" style="left:${t[0]}px;top:${t[1]}px;transform:rotate(${t[2]}deg)">${inner}</div>`;
+  });
+  return h;
+}
+// base bridge background (no characters/tiles), reused by every bridge screen
+function bridgeBase(opts={}){
+  return `
+   <div class="stars" style="background-image:url('${AS.stars}')"></div>
+   <div class="glowL"></div><div class="glowR"></div>
+   <img class="rockBigL" src="${AS.rockBigL}"><img class="rockBigR" src="${AS.rockBigR}">
+   <img class="rockBotL" src="${AS.rockBot}"><img class="rockBotR" src="${AS.rockBot}">
+   <img class="ufo ${opts.ufoBig?'ufoBig':''}" src="${AS.ufo}">
+   <div class="videoThumb"><img src="${AS.video}" style="width:100%;height:100%;object-fit:cover"></div>
+   <img class="bridge" src="${AS.bridge}">`;
+}
+function astros(meet){
+  if(meet) return `<img class="astroL astroLmeet" src="${AS.astroL}"><img class="astroR astroRmeet" src="${AS.astroR}">`;
+  return `<img class="astroL" src="${AS.astroL}"><img class="astroR" src="${AS.astroR}">`;
+}
+function bitu(text,who='Mèo Bitu',spinner,style=''){
+  const body = spinner
+    ? `<div class="bubble row"><span>${text}</span><span class="spinner"></span></div>`
+    : `<div class="bubble">${text}</div>`;
+  return `<div class="bitu" style="${style}"><img class="cat" src="${AS.cat}">
+    <div class="bubbleWrap"><div class="who">${who}:</div>${body}</div></div>`;
+}
+
+/* ---------- screens ---------- */
+const screens = [];
+
+/* 0 — live class popup */
+screens.push(()=>`
+  <div style="position:absolute;inset:0;background:radial-gradient(ellipse at 35% 35%,#16224d,#070a1f 80%)"></div>
+  <div class="stars" style="background-image:url('${AS.stars}')"></div>
+  <!-- header -->
+  <div style="position:absolute;left:0;top:0;right:0;height:74px;background:#0a0f29;display:flex;
+       align-items:center;justify-content:space-between;padding:0 32px">
+     <div style="display:flex;align-items:center;gap:16px">
+        <div style="width:46px;height:46px;border-radius:50%;background:#2a3566"></div>
+        <div><div style="color:#fff;font-weight:600;font-size:18px">Số thập phân</div>
+        <div style="color:#adb5bd;font-size:12px">21:23:42</div></div></div>
+     <div style="background:#e84343;color:#fff;font-weight:600;font-size:16px;padding:12px 22px;
+          border-radius:13px;box-shadow:inset 0 -2px 4px rgba(255,255,255,.4)">Rời phòng học</div>
+  </div>
+  <!-- teacher video -->
+  <div style="position:absolute;left:96px;top:104px;width:520px;height:300px;border-radius:14px;
+       background:#0c1330 url('${AS.video}') center/cover;border:1px solid #1c2952"></div>
+  <div style="position:absolute;left:104px;top:360px;color:#fff;font-size:13px;background:rgba(0,0,0,.5);
+       padding:4px 10px;border-radius:8px">Quỳnh Anh</div>
+  <!-- chat column -->
+  <div style="position:absolute;right:24px;top:104px;width:300px;display:flex;flex-direction:column;gap:10px">
+     ${['em sẵn sàng rồi ạ','dạ','dạ vâng ạ','sẵn sàng'].map(t=>`
+       <div style="display:flex;gap:10px;align-items:center">
+         <div style="width:34px;height:34px;border-radius:50%;background:#cf5b7a;flex:0 0 auto"></div>
+         <div style="background:#0e1430;color:#cfd6e6;font-size:13px;padding:8px 12px;border-radius:10px;flex:1">${t}</div>
+       </div>`).join('')}
+  </div>
+  <div style="position:absolute;right:24px;bottom:24px;width:360px;height:46px;background:#10183a;
+       border-radius:10px;color:#5a6486;font-size:13px;display:flex;align-items:center;padding:0 14px">Nhập nội dung trao đổi bài</div>
+  <!-- crystal -->
+  <img src="${AS.crystal}" style="position:absolute;left:330px;top:250px;width:340px;filter:drop-shadow(0 0 30px #4fd5ff);animation:dpulse 2s ease-in-out infinite">
+  <!-- Bitu popup -->
+  <div style="position:absolute;left:150px;top:78px;display:flex;align-items:flex-start;gap:12px;z-index:5">
+    <img class="cat" src="${AS.cat}" style="width:90px;height:90px">
+    <div class="bubbleWrap" style="max-width:560px">
+      <div class="who">Mèo Bitu:</div>
+      <div class="bubble">Minh ơi,<br>Bitu vừa bắt được tín hiệu từ một bạn học ở bên kia Cầu Năng Lượng. Tàu Vuihoc chưa đủ năng lượng để bay tới hành tinh tiếp theo.<br>Mỗi bạn đang giữ một nửa thanh năng lượng. Vượt qua 5 câu để gặp nhau, ghép đủ năng lượng và lên tàu vũ trụ bay tới hành tinh tiếp theo.</div>
+    </div>
+  </div>
+  <button class="cta orange" style="top:455px" onclick="next()">Sang giúp bạn ấy</button>
+  <div style="position:absolute;left:50%;top:548px;transform:translateX(-50%);color:#8d8d8d;font-size:18px;cursor:pointer" onclick="next()">Để lần sau nhé</div>
+`);
+
+/* 1 — matching */
+screens.push(()=>`
+  ${bridgeBase()}
+  ${battery('left',true)}
+  <div class="mystery"><span>?</span></div>
+  <img class="astroL" src="${AS.astroL}">
+  ${tiles()}
+  ${bitu('Hệ thống đang ghép đôi','Mèo Bitu',true)}
+  <div class="taphint" onclick="next()">Đang ghép… (chạm để tiếp tục)</div>
+`);
+
+/* 2 — intro mission */
+screens.push(()=>`
+  ${bridgeBase()}
+  ${battery('left')}${battery('right')}
+  ${astros()}
+  ${tiles()}
+  ${bitu('Con và đồng đội đang giữ hai nửa nguồn năng lượng.<br><br>Hãy vượt qua các thử thách để sửa cây cầu bị gãy! Khi gặp nhau ở giữa, năng lượng sẽ được hợp nhất… và tàu vũ trụ sẽ cất cánh!')}
+  <div class="taphint" onclick="next()">Chạm để tiếp tục →</div>
+`);
+
+/* 3 — ready to build (orange) */
+screens.push(()=>`
+  ${bridgeBase()}
+  ${battery('left')}${battery('right')}
+  ${astros()}
+  ${tiles()}
+  <button class="cta orange" onclick="next()">Sẵn sàng xây cầu</button>
+  <div class="hand">👆</div>
+`);
+
+/* 4 — ready confirmed (green) */
+screens.push(()=>`
+  ${bridgeBase()}
+  ${battery('left')}${battery('right')}
+  ${astros()}
+  ${tiles()}
+  <button class="cta green" onclick="next()">Đã sẵn sàng ✓</button>
+  ${bitu('Chờ Bảo Châu một chút nhé!')}
+`);
+
+/* 5 — question */
+screens.push(()=>`
+  ${bridgeBase()}
+  ${battery('left')}${battery('right')}
+  ${astros()}
+  ${tiles({doneFirst:1})}
+  <div class="qpanel">
+    <div class="qno">Câu 1:</div>
+    <div class="qeq">Số x thỏa mãn
+      <span class="frac"><span>x+3</span><span class="bar"></span><span>5</span></span>
+      =
+      <span style="display:inline-flex;align-items:center;gap:2px">4
+        <span class="frac"><span>5</span><span class="bar"></span><span>9</span></span></span>
+    </div>
+    <div class="speaker" title="Đọc đề">🔊</div>
+    <div class="drop"><span class="xeq">x =</span><div class="box" id="dropbox">thả vào đây</div></div>
+    <div class="cards">
+      <div class="acard c1" onclick="answer(this,'21')"><div class="num">21</div></div>
+      <div class="acard c2" onclick="answer(this,'13')"><div class="num">13</div></div>
+      <div class="acard c3" onclick="answer(this,'34')"><div class="num">34</div></div>
+      <div class="acard c4" onclick="answer(this,'23')"><div class="num">23</div></div>
+    </div>
+  </div>
+`);
+
+/* 6 — meet in the middle */
+screens.push(()=>`
+  ${bridgeBase({ufoBig:true})}
+  ${battery('left')}${battery('right')}
+  ${astros(true)}
+  ${tiles({allCheck:true})}
+  <div class="diamond">💎</div>
+  ${bitu('Tuyệt vời! cả 2 bé đã hoàn thành …')}
+  <div class="taphint" onclick="next()">Chạm để nhận thưởng →</div>
+`);
+
+/* 7 — congrats dialog */
+screens.push(()=>`
+  <div class="dimbg"></div>
+  <div class="stat-top"><span class="star">⭐</span>245</div>
+  <div class="congrats">
+    <div class="ribbon"><span class="stars">⭐⭐⭐</span>Chúc mừng con</div>
+    <p>Con đã vượt qua thử thách và Bitu đã mở cửa tàu vũ trụ. Mình cùng Bitu bước lên tàu để nhận Mật thư nhé!</p>
+    <p>Bitu muốn hỏi Minh một chút: Con thấy phần nào hôm nay còn hơi khó nhỉ?</p>
+    <div class="survey">
+      <label><input type="checkbox">Phép nhân</label>
+      <label><input type="checkbox">Phép nhân</label>
+      <label><input type="checkbox">Phép nhân</label>
+      <label><input type="checkbox">Con vẫn ổn</label>
+    </div>
+    <button class="btn-pill orange" onclick="next()">Lên tàu ngay</button>
+  </div>
+`);
+
+/* 8 — secret letter */
+screens.push(()=>`
+  <div class="letterbg"></div>
+  ${planetField(true)}
+  <div class="stat-top"><span class="star">⭐</span>245</div>
+  <div class="letter">
+    <button class="close" onclick="next()">✕</button>
+    <h2><span class="stamp">🛸</span>Mật thư từ Bitu</h2>
+    <div class="row1"><span>Chúc mừng phi hành gia Đình Minh 🚀</span>
+      <span class="pill245">+245 ⭐</span><span class="link">Thông tin đổi quà</span></div>
+    <div class="lbl">Điểm mạnh/yếu của con hôm nay:</div>
+    <div class="stats">
+      ${statBar('Phép cộng',93,'#37c75a')}
+      ${statBar('Phép nhân',100,'#37c75a')}
+      ${statBar('Nhóm bằng nhau',56,'#7bc44a')}
+      ${statBar('Từ cộng sang nhân',25,'#ff9a3c')}
+    </div>
+    <div class="note"><b>Bitu nhận xét:</b>Con rất cố gắng và không bỏ cuộc khi gặp câu khó. Chỉ cần luyện thêm một chút nữa là con sẽ tiến bộ rất nhanh!</div>
+    <div class="sub">Cùng xem lại kiến thức và tiếp tục khám phá "Hệ mặt trời tri thức" nhé!</div>
+    <div class="center"><button class="btn-pill orange" onclick="next()">Xem ngay</button></div>
+  </div>
+`);
+
+/* 9 — planet map */
+screens.push(()=>`
+  <div class="letterbg"></div>
+  <div class="map">
+    ${planetField(false)}
+    <div class="maphdr">Hệ mặt trời tri thức &nbsp;<small>— Buổi 5: Phép cộng và phép nhân</small></div>
+    <div class="stat-top"><span class="star">⭐</span>245</div>
+    ${bitu('Con nhớ hoàn thành bài tập trước buổi học tiếp theo để nhận thêm Sao thưởng nhé!','Mèo Bitu',false,'left:30px;top:78px')}
+    <div class="mapcta">
+      <button class="btn-pill orange" onclick="alert('Ôn luyện cùng AI')">Ôn luyện cùng AI</button>
+      <button class="btn-pill green" onclick="goTo(0)">Hoàn thành buổi học ✓</button>
+    </div>
+  </div>
+`);
+
+function statBar(label,pct,color){
+  return `<div class="stat"><div class="t"><span>${label}</span><span>${pct}%</span></div>
+    <div class="bar"><i style="width:${pct}%;background:${color}"></i></div></div>`;
+}
+/* decorative planet constellation used on letter bg (dim) and map (full) */
+function planetField(dim){
+  const P=[
+    ['Tính nhẩm nhẩm','radial-gradient(circle at 35% 30%,#ffd36b,#c8761c)',150,150],
+    ['Phép cộng lặp lại','radial-gradient(circle at 35% 30%,#9be88a,#2f8f4f)',360,120],
+    ['Tính nhẩm nhanh','radial-gradient(circle at 35% 30%,#a98bff,#5b3bb0)',640,150],
+    ['Phép cộng và nhân','radial-gradient(circle at 35% 30%,#ff8a5a,#a8321c)',820,300],
+    ['Từ cộng sang nhân','radial-gradient(circle at 35% 30%,#cfd6e6,#7a8196)',520,250],
+    ['Phép cộng','radial-gradient(circle at 35% 30%,#c08bff,#6a32b0)',300,260],
+    ['Nhóm bằng nhau','radial-gradient(circle at 35% 30%,#eef2ff,#aab2d6)',430,360],
+    ['Phép nhân','radial-gradient(circle at 35% 30%,#d98a5a,#7a3a1c)',150,330],
+  ];
+  let h=`<div class="orbit" style="left:130px;top:150px;width:760px;height:300px;${dim?'opacity:.35':''}"></div>`;
+  P.forEach(p=>{
+    h+=`<div class="planet" style="left:${p[2]}px;top:${p[3]}px;background:${p[1]};${dim?'opacity:.45':''}">
+      <span class="plabel">${p[0]}</span><span class="pstars">★★☆</span></div>`;
+  });
+  if(!dim) h+=`<img class="ufoSmall" src="${AS.ufo}">`;
+  return `<div style="position:absolute;inset:0;${dim?'filter:blur(.5px)':''}">${h}</div>`;
+}
+
+/* ---------- engine ---------- */
+const stage=document.getElementById('stage');
+const dotsWrap=document.getElementById('dots');
+let idx=-1;
+const els=screens.map(()=>{const d=document.createElement('div');d.className='screen';stage.appendChild(d);return d;});
+screens.forEach((fn,i)=>{els[i].innerHTML=fn();});
+screens.forEach((_,i)=>{const dot=document.createElement('i');dotsWrap.appendChild(dot);});
+function render(){
+  els.forEach((e,i)=>e.classList.toggle('active',i===idx));
+  [...dotsWrap.children].forEach((d,i)=>d.classList.toggle('on',i===idx));
+}
+function goTo(i){if(i<0||i>=screens.length)return;idx=i;render();}
+function next(){if(idx<screens.length-1)goTo(idx+1);}
+function prev(){if(idx>0)goTo(idx-1);}
+function answer(card,val){
+  document.querySelectorAll('.acard').forEach(c=>c.style.opacity=.35);
+  card.style.opacity=1;card.style.transform='translateY(-4px) scale(1.08)';
+  const box=document.getElementById('dropbox');box.textContent=val;box.classList.add('filled');
+  setTimeout(next,650);
+}
+
+/* fit-to-screen scaling */
+function fit(){
+  const pad=40, w=window.innerWidth-pad, h=window.innerHeight-pad-40;
+  const s=Math.min(w/1194,h/728,1);
+  stage.style.transform=`scale(${s})`;
+}
+window.addEventListener('resize',fit);fit();
+goTo(0);
+</script>
+</body>
+</html>
